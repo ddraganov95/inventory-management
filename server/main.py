@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
+from datetime import datetime, timedelta
 from pydantic import BaseModel
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
@@ -46,6 +47,12 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
 
     return filtered
 
+def sales_orders() -> list:
+    """Customer sales orders only.
+    Restock orders are purchases from suppliers, so they must not count toward
+    revenue, order counts, dashboard totals or reports."""
+    return [order for order in orders if order.get('source') != 'restocking']
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -80,6 +87,10 @@ class Order(BaseModel):
     actual_delivery: Optional[str] = None
     warehouse: Optional[str] = None
     category: Optional[str] = None
+    # "restocking" marks supplier purchase orders placed from the Restocking tab.
+    # Existing sales orders have no source value.
+    source: Optional[str] = None
+    lead_time_days: Optional[int] = None
 
 class DemandForecast(BaseModel):
     id: str
@@ -146,10 +157,17 @@ def get_orders(
     warehouse: Optional[str] = None,
     category: Optional[str] = None,
     status: Optional[str] = None,
-    month: Optional[str] = None
+    month: Optional[str] = None,
+    source: Optional[str] = None
 ):
-    """Get all orders with optional filtering"""
-    filtered_orders = apply_filters(orders, warehouse, category, status)
+    """Get all orders with optional filtering.
+    source=restocking returns the restock orders instead (newest first, no other filters)."""
+    if source == 'restocking':
+        restock = [order for order in orders if order.get('source') == 'restocking']
+        # Ties on order_date (same second) are broken by numeric id so the newest order always comes first.
+        return sorted(restock, key=lambda order: (order['order_date'], int(order['id'])), reverse=True)
+
+    filtered_orders = apply_filters(sales_orders(), warehouse, category, status)
     filtered_orders = filter_by_month(filtered_orders, month)
     return filtered_orders
 
@@ -190,8 +208,8 @@ def get_dashboard_summary(
     # Filter inventory
     filtered_inventory = apply_filters(inventory_items, warehouse, category)
 
-    # Filter orders
-    filtered_orders = apply_filters(orders, warehouse, category, status)
+    # Filter sales orders (restock purchases are excluded from dashboard totals)
+    filtered_orders = apply_filters(sales_orders(), warehouse, category, status)
     filtered_orders = filter_by_month(filtered_orders, month)
 
     total_inventory_value = sum(item["quantity_on_hand"] * item["unit_cost"] for item in filtered_inventory)
@@ -233,7 +251,7 @@ def get_quarterly_reports():
     # Calculate quarterly statistics from orders
     quarters = {}
 
-    for order in orders:
+    for order in sales_orders():
         order_date = order.get('order_date', '')
         # Determine quarter
         if '2025-01' in order_date or '2025-02' in order_date or '2025-03' in order_date:
@@ -278,7 +296,7 @@ def get_monthly_trends():
     """Get month-over-month trends"""
     months = {}
 
-    for order in orders:
+    for order in sales_orders():
         order_date = order.get('order_date', '')
         if not order_date:
             continue
@@ -303,6 +321,157 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+# Restocking
+# Supplier lead time per category. A restock order ships together, so its lead time
+# is the longest lead time among its items.
+LEAD_TIME_DAYS_BY_CATEGORY = {
+    'Circuit Boards': 14,
+    'Sensors': 10,
+    'Actuators': 21,
+    'Controllers': 18,
+    'Power Supplies': 12,
+}
+DEFAULT_LEAD_TIME_DAYS = 14
+
+def lead_time_for(category: str) -> int:
+    return LEAD_TIME_DAYS_BY_CATEGORY.get(category, DEFAULT_LEAD_TIME_DAYS)
+
+class RestockLine(BaseModel):
+    sku: str
+    name: str
+    category: str
+    trend: str
+    shortfall: int
+    unit_cost: float
+    quantity: int
+    line_cost: float
+    lead_time_days: int
+
+class RestockRecommendation(BaseModel):
+    budget: float
+    total_cost: float
+    remaining: float
+    lines: List[RestockLine]
+
+class RestockOrderItem(BaseModel):
+    sku: str
+    quantity: int
+
+class CreateRestockOrderRequest(BaseModel):
+    budget: float
+    items: List[RestockOrderItem]
+
+def build_restock_plan(budget: float) -> RestockRecommendation:
+    """Spend the budget on the largest shortfalls first.
+    Shortfall = forecasted demand - quantity on hand. Each item gets as many units as the
+    remaining budget allows, capped at its shortfall. Items the budget cannot cover are
+    skipped, so cheaper items further down the list can still be bought.
+    Only forecast SKUs that exist in inventory can be priced; the rest are ignored."""
+    budget = round(budget, 2)
+    inventory_by_sku = {item['sku']: item for item in inventory_items}
+
+    candidates = []
+    for forecast in demand_forecasts:
+        item = inventory_by_sku.get(forecast['item_sku'])
+        if item is None:
+            continue
+        shortfall = forecast['forecasted_demand'] - item['quantity_on_hand']
+        if shortfall > 0:
+            candidates.append((shortfall, forecast, item))
+    candidates.sort(key=lambda c: c[0], reverse=True)
+
+    # Money is rounded to cents after every step so float error cannot push the total past the budget.
+    remaining = budget
+    lines = []
+    for shortfall, forecast, item in candidates:
+        unit_cost = item['unit_cost']
+        if unit_cost <= 0:
+            continue
+        quantity = min(shortfall, int(remaining // unit_cost))
+        if quantity <= 0:
+            continue
+        line_cost = round(quantity * unit_cost, 2)
+        remaining = round(remaining - line_cost, 2)
+        lines.append(RestockLine(
+            sku=item['sku'],
+            name=item['name'],
+            category=item['category'],
+            trend=forecast['trend'],
+            shortfall=shortfall,
+            unit_cost=unit_cost,
+            quantity=quantity,
+            line_cost=line_cost,
+            lead_time_days=lead_time_for(item['category']),
+        ))
+
+    return RestockRecommendation(
+        budget=budget,
+        total_cost=round(budget - remaining, 2),
+        remaining=remaining,
+        lines=lines,
+    )
+
+@app.get("/api/restocking/recommendations", response_model=RestockRecommendation)
+def get_restock_recommendations(budget: float):
+    """Recommend restock quantities that fit within the budget"""
+    if budget < 0:
+        raise HTTPException(status_code=400, detail="Budget cannot be negative")
+    return build_restock_plan(budget)
+
+@app.post("/api/restocking/orders", response_model=Order, status_code=201)
+def create_restock_order(request: CreateRestockOrderRequest):
+    """Place a restock order. Unit prices come from inventory, never from the client.
+    Rejected when empty, when a SKU is unknown or repeated, when a quantity is below 1,
+    or when the total exceeds the budget. The order is stored in the orders list with
+    source='restocking' so the Orders tab can list it; sales calculations skip it."""
+    if not request.items:
+        raise HTTPException(status_code=400, detail="Order must contain at least one item")
+
+    inventory_by_sku = {item['sku']: item for item in inventory_items}
+    seen_skus = set()
+    priced = []
+    total = 0.0
+    for entry in request.items:
+        if entry.sku in seen_skus:
+            raise HTTPException(status_code=400, detail=f"Duplicate SKU {entry.sku}")
+        seen_skus.add(entry.sku)
+        item = inventory_by_sku.get(entry.sku)
+        if item is None:
+            raise HTTPException(status_code=400, detail=f"Unknown SKU {entry.sku}")
+        if entry.quantity < 1:
+            raise HTTPException(status_code=400, detail=f"Quantity for {entry.sku} must be at least 1")
+        total = round(total + entry.quantity * item['unit_cost'], 2)
+        priced.append((entry, item))
+
+    if total > round(request.budget, 2):
+        raise HTTPException(status_code=400, detail="Order total exceeds budget")
+
+    now = datetime.now().replace(microsecond=0)
+    lead_time = max(lead_time_for(item['category']) for _, item in priced)
+    numeric_ids = [int(o['id']) for o in orders if str(o['id']).isdigit()]
+    restock_count = sum(1 for o in orders if o.get('source') == 'restocking')
+
+    order = {
+        'id': str(max(numeric_ids, default=0) + 1),
+        'order_number': f"RST-{now.year}-{restock_count + 1:04d}",
+        'customer': 'Internal restock',
+        'items': [
+            {'sku': item['sku'], 'name': item['name'], 'quantity': entry.quantity, 'unit_price': item['unit_cost']}
+            for entry, item in priced
+        ],
+        'status': 'Submitted',
+        'order_date': now.isoformat(),
+        'expected_delivery': (now + timedelta(days=lead_time)).isoformat(),
+        'total_value': total,
+        'actual_delivery': None,
+        'warehouse': None,
+        'category': None,
+        'source': 'restocking',
+        'lead_time_days': lead_time,
+    }
+    orders.append(order)
+    return order
 
 if __name__ == "__main__":
     import uvicorn

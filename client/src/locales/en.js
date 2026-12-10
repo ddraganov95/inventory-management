@@ -6,8 +6,15 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    restocking: 'Restocking',
+    reports: 'Reports',
     companyName: 'Catalyst Components',
-    subtitle: 'Inventory Management System'
+    subtitle: 'Inventory Management System',
+    mainNavigation: 'Main navigation',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    resetFilters: 'Reset all filters',
+    filtersLabel: 'Filters'
   },
 
   // Dashboard
@@ -126,7 +133,44 @@ export default {
       status: 'Status',
       expectedDelivery: 'Expected Delivery',
       actualDelivery: 'Actual Delivery'
+    },
+    submittedOrders: {
+      title: 'Submitted Orders',
+      description: 'Restock orders placed with suppliers and awaiting delivery',
+      empty: 'No restock orders submitted yet',
+      leadTime: 'Lead Time',
+      leadTimeDays: '{count} days'
     }
+  },
+
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Spend a budget on the items with the largest forecast shortfall',
+    budget: 'Available budget',
+    recommended: 'Recommended items',
+    empty: 'No items need restocking within this budget',
+    include: 'Include',
+    sku: 'SKU',
+    item: 'Item',
+    trend: 'Trend',
+    shortfall: 'Shortfall',
+    unitCost: 'Unit Cost',
+    quantity: 'Quantity',
+    lineCost: 'Line Cost',
+    leadTime: 'Lead Time',
+    selectedTotal: 'Selected total',
+    remaining: 'Remaining budget',
+    longestLeadTime: 'Longest lead time',
+    days: '{count} days',
+    placeOrder: 'Place Order',
+    placing: 'Placing order...',
+    orderPlaced: 'Restock order {orderNumber} submitted',
+    viewOrders: 'View orders',
+    overBudget: 'Selected items exceed the budget',
+    nothingSelected: 'Select at least one item to place an order',
+    loadError: 'Failed to load restocking recommendations',
+    placeError: 'Failed to place the restock order'
   },
 
   // Finance/Spending
@@ -204,6 +248,7 @@ export default {
     shipped: 'Shipped',
     processing: 'Processing',
     backordered: 'Backordered',
+    submitted: 'Submitted',
     inStock: 'In Stock',
     lowStock: 'Low Stock',
     adequate: 'Adequate'

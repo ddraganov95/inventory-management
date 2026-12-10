@@ -6,8 +6,15 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '在庫補充',
+    reports: 'レポート',
     companyName: '触媒コンポーネンツ',
-    subtitle: '在庫管理システム'
+    subtitle: '在庫管理システム',
+    mainNavigation: 'メインナビゲーション',
+    collapseSidebar: 'サイドバーを折りたたむ',
+    expandSidebar: 'サイドバーを展開',
+    resetFilters: 'すべてのフィルターをリセット',
+    filtersLabel: 'フィルター'
   },
 
   // Dashboard
@@ -126,7 +133,44 @@ export default {
       status: 'ステータス',
       expectedDelivery: '予定配達日',
       actualDelivery: '実際の配達日'
+    },
+    submittedOrders: {
+      title: '提出済み発注',
+      description: '仕入先に発注し、納品を待っている在庫補充注文',
+      empty: '提出済みの在庫補充注文はありません',
+      leadTime: 'リードタイム',
+      leadTimeDays: '{count}日'
     }
+  },
+
+  // Restocking
+  restocking: {
+    title: '在庫補充',
+    description: '予測の不足量が大きい品目から、予算の範囲内で補充します',
+    budget: '利用可能な予算',
+    recommended: '推奨品目',
+    empty: 'この予算で補充が必要な品目はありません',
+    include: '含める',
+    sku: 'SKU',
+    item: '品目',
+    trend: '傾向',
+    shortfall: '不足数',
+    unitCost: '単価',
+    quantity: '数量',
+    lineCost: '小計',
+    leadTime: 'リードタイム',
+    selectedTotal: '選択合計',
+    remaining: '残りの予算',
+    longestLeadTime: '最長リードタイム',
+    days: '{count}日',
+    placeOrder: '発注する',
+    placing: '発注中...',
+    orderPlaced: '在庫補充注文 {orderNumber} を提出しました',
+    viewOrders: '注文を見る',
+    overBudget: '選択した品目が予算を超えています',
+    nothingSelected: '発注するには品目を1つ以上選択してください',
+    loadError: '在庫補充の推奨を読み込めませんでした',
+    placeError: '在庫補充注文を送信できませんでした'
   },
 
   // Finance/Spending
@@ -204,6 +248,7 @@ export default {
     shipped: '出荷済み',
     processing: '処理中',
     backordered: 'バックオーダー',
+    submitted: '提出済み',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
     adequate: '適量'

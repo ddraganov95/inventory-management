@@ -336,4 +336,12 @@ export default {
 .clickable-row:hover {
   background: #eff6ff !important;
 }
+
+/* The fixed 300px minimum pushed the page wider than a 375px viewport. */
+@media (max-width: 899px) {
+  .search-box {
+    min-width: 0;
+    width: 100%;
+  }
+}
 </style>
