@@ -485,4 +485,16 @@ export default {
   border-radius: 8px;
   margin: 1rem 0;
 }
+
+/* 12 month bars cannot shrink to phone width; keep their width and scroll inside the card
+   so the page itself never scrolls horizontally. */
+@media (max-width: 899px) {
+  .chart-container {
+    overflow-x: auto;
+  }
+
+  .bar-chart {
+    min-width: 560px;
+  }
+}
 </style>

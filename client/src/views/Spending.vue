@@ -519,7 +519,8 @@ export default {
 
 .chart-legend {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap; /* four legend items exceed a 375px card header */
+  gap: 0.5rem 1.5rem;
   font-size: 0.875rem;
 }
 
@@ -694,7 +695,7 @@ export default {
 
 .two-column-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(450px, 100%), 1fr)); /* min() so one column can shrink below 450px on phones */
   gap: 1.75rem;
 }
 
@@ -848,5 +849,17 @@ export default {
 
 .text-right {
   text-align: right;
+}
+
+/* 12 month bars cannot shrink to phone width; keep their width and scroll inside the card
+   so the page itself never scrolls horizontally. */
+@media (max-width: 899px) {
+  .chart-container {
+    overflow-x: auto;
+  }
+
+  .bar-chart {
+    min-width: 560px;
+  }
 }
 </style>

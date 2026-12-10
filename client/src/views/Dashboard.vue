@@ -1268,4 +1268,21 @@ export default {
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(100, 116, 139, 0.3);
 }
+
+/* Phone layout: with the sidebar shell the content column is narrower, and the
+   two-column chart grids made the page scroll sideways at 375px. */
+@media (max-width: 899px) {
+  .charts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-health-container {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .donut-chart {
+    flex-wrap: wrap;
+    gap: 1.5rem;
+  }
+}
 </style>
